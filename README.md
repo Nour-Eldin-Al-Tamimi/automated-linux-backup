@@ -1,45 +1,182 @@
-# Automated Linux Incremental Backup Utility (`backup.sh`)
+# Linux Time-Based Backup Utility
 
-A lightweight, dependency-free Bash utility built and tested on **WSL (Windows Subsystem for Linux)** that automates incremental backups on Linux. It scans a target directory, filters files modified within the last 24 hours using Unix timestamps, bundles them into a timestamped `.tar.gz` archive, and moves the archive safely to a destination directory.
+A Bash-based backup utility that identifies directory entries modified within the last 24 hours, compresses them into timestamped archives, and moves the archives to a specified destination.
 
----
+Built as a hands-on project after completing the **IBM Hands-on Introduction to Linux Commands and Shell Scripting** course.
 
-## Problem It Solves & Why I Built It
+## Overview
 
-Manual file backups are easy to forget, and copying unchanged files repeatedly wastes time and storage space. Meanwhile, relying on copy-pasted scripts or black-box tools without understanding the underlying mechanics leaves gaps when paths, permissions, or schedules need to be controlled.
+Managing backups manually can be repetitive and easy to forget. This project uses Bash scripting and Linux utilities to automate the selection and archiving of recently modified directory entries.
 
-I built this project on **WSL** as a hands-on practical application of Linux and Bash scripting fundamentals after completing **IBM's Hands-on Introduction to Linux Commands and Shell Scripting** course—turning core concepts (file metadata, timestamps, arrays, `tar`/`gzip`, and `cron`) into a working, self-contained utility built from scratch.
+The script accepts a source directory and a destination directory, checks modification timestamps, and creates a compressed archive containing matching entries.
 
----
+The project also uses **Cron** to schedule automatic execution.
 
-## Key Features
+## Features
 
-- **CLI Argument & Path Validation:** Verifies the exact number of positional arguments (`$#`) and checks directory existence (`-d`) before executing any file operations.
-- **24-Hour Delta Filtering:** Compares each file's last modification timestamp (`date -r <file> +%s`) against the 24-hour cutoff (`currentTS - 86400`) to archive only recently modified files.
-- **Human-Readable Archive Naming:** Generates collision-free archives formatted as `backup-YYYY-MM-DD_HH-MM-SS.tar.gz`.
-- **Safe Path Resolution:** Resolves the destination's absolute path (`pwd`) before switching directories to prevent broken relative paths.
-- **Cron-Ready Automation:** Designed to run unattended as a scheduled background job via `cron` within a WSL environment.
+- **CLI Argument Validation:** Ensures exactly two directory arguments are provided.
+- **Directory Validation:** Checks that both source and destination paths exist.
+- **24-Hour Time Filtering:** Calculates a cutoff using the current Unix timestamp.
+- **Modification-Time Comparison:** Selects entries modified within the last 24 hours.
+- **Bash Array Handling:** Stores selected entries in an indexed array.
+- **Compressed Archives:** Uses `tar` with gzip compression.
+- **Timestamped Naming:** Generates readable archive names.
+- **Destination Path Resolution:** Resolves the destination to an absolute path.
+- **Cron Scheduling:** Runs the backup script automatically according to a configured schedule.
 
----
-
-## How It Works
+## Workflow
 
 ```text
-[cron Trigger (0 0 * * *)]
-         │
-         ▼
-[1. Validate CLI Args & Directories ($1, $2)]
-         │
-         ▼
-[2. Calculate 24h Cutoff: currentTS - 86400]
-         │
-         ▼
-[3. Iterate Files & Compare Modification Timestamps]
-         ├── Modified < 24h  ──► Append to toBackup[] array
-         └── Modified >= 24h ──► Skip
-         │
-         ▼
-[4. Compress Array into backup-YYYY-MM-DD_HH-MM-SS.tar.gz]
-         │
-         ▼
-[5. Move Archive to Resolved Destination Path]
+       [Cron Trigger]
+         (Scheduled Job)
+               │
+               ▼
+       [1. Validate CLI Args
+          & Directories ($1, $2)]
+               │
+               ▼
+       [2. Calculate 24h Cutoff
+          currentTS - 86400]
+               │
+               ▼
+       [3. Iterate Directory Entries
+          & Compare Modification Timestamps]
+               │
+          ┌────┴───────────┐
+          ▼                ▼
+   Modified < 24h     Modified ≥ 24h
+          │                │
+          ▼                ▼
+   Append to          Skip Entry
+   toBackup[]
+          │
+          └──────┬─────────┘
+                 ▼
+       [4. Compress Selected Entries
+        into Timestamped .tar.gz Archive]
+                 │
+                 ▼
+       [5. Move Archive to
+          Resolved Destination Path]
+```
+
+### Workflow Explanation
+
+1. **Cron Trigger:** Executes the backup script automatically according to the configured schedule.
+2. **Validate Arguments:** Checks that the required arguments and directories are valid.
+3. **Calculate the Cutoff:** Subtracts 86,400 seconds (24 hours) from the current Unix timestamp.
+4. **Scan and Filter:** Iterates over entries matched by the shell's `*` pattern and compares their modification timestamps against the cutoff.
+5. **Create the Archive:** Compresses the selected entries into a timestamped `.tar.gz` archive.
+6. **Move the Archive:** Moves the generated archive to the resolved destination directory.
+
+## Project Structure
+
+```text
+backup_project/
+├── backup.sh
+├── README.md
+├── .gitignore
+├── source/
+│   ├── README.md
+│   ├── config.json
+│   ├── notes.txt
+│   └── old_archive.log
+└── destination/
+    ├── backup-2026-12-04_01-24-01.tar.gz
+    ├── backup-2026-12-04_01-25-01.tar.gz
+    ├── backup-2026-12-04_01-26-01.tar.gz
+    └── backup-2026-12-04_01-27-01.tar.gz
+```
+
+**Cron configuration:** The user's Crontab is configured separately from the project directory. It is not a file shown by `tree -a` unless you explicitly save a copy of the schedule inside the repository.
+
+## Technologies & Tools
+
+- **Bash** — scripting and automation.
+- **Linux CLI** — directory navigation and file handling.
+- **GNU tar** — archive creation and gzip compression.
+- **date** — timestamp generation and modification-time retrieval.
+- **WSL2 / Ubuntu** — development and testing environment.
+- **Cron** — scheduled execution.
+
+## Requirements
+
+- Linux environment or WSL2 with Ubuntu.
+- Bash.
+- `tar`.
+- Cron service.
+
+## Usage
+
+Make the script executable:
+
+```bash
+chmod +x backup.sh
+```
+
+Run manually:
+
+```bash
+./backup.sh source destination
+```
+
+Where:
+
+- `source` is the directory to scan.
+- `destination` is the directory where archives will be stored.
+
+## Archive Naming
+
+Archives use the following naming format:
+
+```text
+backup-YYYY-MM-DD_HH-MM-SS.tar.gz
+```
+
+Example:
+
+```text
+backup-2026-12-04_01-24-01.tar.gz
+```
+
+## Cron Scheduling
+
+Cron is used to execute the backup script automatically.
+
+The message:
+
+```text
+crontab: installing new crontab
+```
+
+indicates that the new user crontab was installed.
+
+The actual schedule is defined in the user's crontab and is separate from `backup.sh`.
+
+## Current Implementation Notes & Limitations
+
+- The script scans top-level entries matched by `*`; hidden entries are not included by default.
+- If a selected entry is a directory, `tar` archives it recursively.
+- Selection is based on modification timestamps.
+- Archive names have second-level timestamp precision, so two runs within the same second could produce the same name.
+- The script does not currently implement automatic restoration, encryption, remote storage, or archive integrity verification.
+
+## Learning Outcomes
+
+Through this project, I practiced:
+
+- Bash scripting and command-line arguments.
+- Directory validation and path resolution.
+- Unix timestamps and modification-time comparison.
+- Loops, conditional statements, and Bash arrays.
+- Archive creation and gzip compression using `tar`.
+- Linux task scheduling using Cron.
+
+## Project Status
+
+**Completed:** Core backup script and Cron scheduling configuration.
+
+---
+
+**Author:** Nour Eldin Al-Tamimi
+
